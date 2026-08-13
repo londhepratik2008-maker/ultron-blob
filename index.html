@@ -1,0 +1,895 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ULTRON A.I.</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#020408;overflow:hidden;font-family:'Orbitron',monospace;color:#00ddff}
+#canvas3d{position:fixed;top:0;left:0;width:100%;height:100%;z-index:1}
+
+#statusBar{
+  display:none;
+}
+#statusBar::before{
+  display:none;
+}
+#statusText{
+  font-family:'Orbitron',monospace;font-size:15px;font-weight:900;
+  letter-spacing:12px;color:#fff;
+  text-shadow:0 0 10px rgba(255,150,50,0.8),0 0 30px rgba(255,100,0,0.4);
+  text-transform:uppercase;
+}
+#statusLeft,#statusRight{
+  position:absolute;top:50%;transform:translateY(-50%);
+  font-size:8px;letter-spacing:2px;color:rgba(255,200,150,0.6);
+  font-family:'Orbitron',monospace;
+}
+#statusLeft{left:20px}
+#statusRight{right:20px}
+
+#controls{
+  position:fixed;bottom:40px;left:50%;transform:translateX(-50%);z-index:100;
+  display:flex;flex-direction:column;align-items:center;gap:14px;
+}
+#zoomControls{
+  position:fixed;right:30px;top:50%;transform:translateY(-50%);z-index:100;
+  display:flex;flex-direction:column;gap:8px;
+}
+.zoomBtn{
+  width:40px;height:40px;border-radius:50%;
+  border:1.5px solid rgba(0,229,255,0.3);
+  background:rgba(0,150,255,0.04);
+  color:rgba(0,229,255,0.8);font-size:18px;
+  font-family:'Orbitron',monospace;font-weight:700;
+  cursor:pointer;transition:all 0.2s;
+  display:flex;align-items:center;justify-content:center;
+  backdrop-filter:blur(6px);
+  line-height:1;
+}
+.zoomBtn:hover{
+  border-color:rgba(0,229,255,0.7);
+  box-shadow:0 0 15px rgba(0,229,255,0.2);
+  color:rgba(0,229,255,1);
+}
+.zoomBtn:active{
+  transform:scale(0.9);
+}
+#micBtn{
+  padding:14px 32px;border-radius:30px;
+  border:1.5px solid rgba(0,229,255,0.4);
+  background:rgba(0,150,255,0.06);
+  color:rgba(0,229,255,0.9);font-size:11px;
+  letter-spacing:5px;text-transform:uppercase;
+  font-family:'Orbitron',monospace;font-weight:700;
+  cursor:pointer;transition:all 0.3s;
+  backdrop-filter:blur(8px);
+  text-shadow:0 0 15px rgba(0,229,255,0.5);
+}
+#micBtn:hover{
+  border-color:rgba(0,229,255,0.8);
+  box-shadow:0 0 25px rgba(0,229,255,0.25);
+}
+#micBtn.active{
+  border-color:rgba(255,150,30,0.9);
+  background:rgba(255,100,30,0.12);
+  color:rgba(255,200,80,0.9);
+  box-shadow:0 0 35px rgba(255,100,30,0.35);
+  animation:btnPulse 1.5s ease-in-out infinite;
+  text-shadow:0 0 15px rgba(255,150,50,0.6);
+}
+@keyframes btnPulse{
+  0%,100%{box-shadow:0 0 25px rgba(255,100,30,0.25)}
+  50%{box-shadow:0 0 50px rgba(255,100,30,0.5)}
+}
+
+#meter{width:180px;height:2px;background:rgba(255,255,255,0.04);border-radius:1px;overflow:hidden}
+#meterFill{
+  height:100%;width:0%;
+  background:linear-gradient(90deg,rgba(0,229,255,0.8),rgba(255,200,80,0.9));
+  transition:width 0.05s;
+}
+
+#output{
+  position:fixed;bottom:120px;left:50%;transform:translateX(-50%);z-index:100;
+  font-size:14px;letter-spacing:3px;
+  color:rgba(0,221,255,0.95);text-transform:uppercase;
+  opacity:0;transition:opacity 0.4s;
+  text-shadow:0 0 20px rgba(0,221,255,0.6),0 0 40px rgba(0,229,255,0.3);
+  white-space:nowrap;font-family:'Orbitron',monospace;font-weight:400;
+}
+#output.show{opacity:1}
+
+#error{
+  position:fixed;top:60px;left:50%;transform:translateX(-50%);z-index:200;
+  font-size:10px;color:#ff4444;letter-spacing:1px;
+  font-family:'Orbitron',monospace;opacity:0;transition:opacity 0.3s;
+  background:rgba(0,0,0,0.8);padding:8px 16px;border-radius:4px;
+  border:1px solid rgba(255,0,0,0.3);
+}
+#error.show{opacity:1}
+</style>
+</head>
+<body>
+
+<div id="statusBar"></div>
+
+<div id="output"></div>
+<div id="error"></div>
+
+<div id="zoomControls">
+  <button class="zoomBtn" id="zoomIn">+</button>
+  <button class="zoomBtn" id="zoomOut">&minus;</button>
+</div>
+
+<div id="controls">
+  <button id="micBtn">SPEAK</button>
+  <div id="meter"><div id="meterFill"></div></div>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.164.1/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.164.1/examples/jsm/"
+  }
+}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+function showError(msg) {
+  const el = document.getElementById('error');
+  el.textContent = msg;
+  el.classList.add('show');
+  console.error(msg);
+}
+
+// ===== SIMPLEX NOISE (GLSL) =====
+const NOISE_GLSL = `
+vec3 mod289(vec3 x){return x-floor(x*(1.0/289.0))*289.0;}
+vec4 mod289(vec4 x){return x-floor(x*(1.0/289.0))*289.0;}
+vec4 permute(vec4 x){return mod289(((x*34.0)+1.0)*x);}
+vec4 taylorInvSqrt(vec4 r){return 1.79284291400159-0.85373472095314*r;}
+
+float snoise(vec3 v){
+  const vec2 C=vec2(1.0/6.0,1.0/3.0);
+  const vec4 D=vec4(0.0,0.5,1.0,2.0);
+  vec3 i=floor(v+dot(v,C.yyy));
+  vec3 x0=v-i+dot(i,C.xxx);
+  vec3 g=step(x0.yzx,x0.xyz);
+  vec3 l=1.0-g;
+  vec3 i1=min(g.xyz,l.zxy);
+  vec3 i2=max(g.xyz,l.zxy);
+  vec3 x1=x0-i1+C.xxx;
+  vec3 x2=x0-i2+C.yyy;
+  vec3 x3=x0-D.yyy;
+  i=mod289(i);
+  vec4 p=permute(permute(permute(
+    i.z+vec4(0.0,i1.z,i2.z,1.0))
+    +i.y+vec4(0.0,i1.y,i2.y,1.0))
+    +i.x+vec4(0.0,i1.x,i2.x,1.0));
+  float n_=1.0/7.0;
+  vec3 ns=n_*D.wyz-D.xzx;
+  vec4 j=p-49.0*floor(p*ns.z*ns.z);
+  vec4 x_=floor(j*ns.z);
+  vec4 y_=floor(j-7.0*x_);
+  vec4 x=x_*ns.x+ns.yyyy;
+  vec4 y=y_*ns.x+ns.yyyy;
+  vec4 h=1.0-abs(x)-abs(y);
+  vec4 b0=vec4(x.xy,y.xy);
+  vec4 b1=vec4(x.zw,y.zw);
+  vec4 s0=floor(b0)*2.0+1.0;
+  vec4 s1=floor(b1)*2.0+1.0;
+  vec4 sh=-step(h,vec4(0.0));
+  vec4 a0=b0.xzyw+s0.xzyw*sh.xxyy;
+  vec4 a1=b1.xzyw+s1.xzyw*sh.zzww;
+  vec3 p0=vec3(a0.xy,h.x);
+  vec3 p1=vec3(a0.zw,h.y);
+  vec3 p2=vec3(a1.xy,h.z);
+  vec3 p3=vec3(a1.zw,h.w);
+  vec4 norm=taylorInvSqrt(vec4(dot(p0,p0),dot(p1,p1),dot(p2,p2),dot(p3,p3)));
+  p0*=norm.x;p1*=norm.y;p2*=norm.z;p3*=norm.w;
+  vec4 m=max(0.6-vec4(dot(x0,x0),dot(x1,x1),dot(x2,x2),dot(x3,x3)),0.0);
+  m=m*m;
+  return 42.0*dot(m*m,vec4(dot(p0,x0),dot(p1,x1),dot(p2,x2),dot(p3,x3)));
+}
+`;
+
+// ===== BLOB SHADERS =====
+const blobVert = NOISE_GLSL + `
+uniform float uTime;
+uniform float uAmplitude;
+uniform float uAudioLow;
+uniform float uAudioMid;
+uniform vec3 uRippleOrigin;
+uniform float uRippleStrength;
+
+varying vec3 vNormal;
+varying vec3 vPosition;
+varying float vDisplacement;
+
+void main(){
+  vNormal=normalize(normalMatrix*normal);
+  vPosition=position;
+  float t=uTime*0.4;
+  float n1=snoise(position*1.2+vec3(t*0.3,t*0.2,t*0.4));
+  float n2=snoise(position*2.5+vec3(t*0.5,t*0.3,t*0.1));
+  float n3=snoise(position*0.8+vec3(t*0.1,t*0.6,t*0.2));
+  float disp=n1*0.35+n2*0.15+n3*0.1;
+  disp*=uAmplitude;
+  disp+=uAudioLow*0.3;
+  if(uRippleStrength>0.0){
+    float d=length(position-uRippleOrigin);
+    float ripple=sin(d*10.0-uTime*12.0)*exp(-d*2.5)*uRippleStrength;
+    disp+=ripple*0.4;
+  }
+  vDisplacement=disp;
+  vec3 newPos=position+normal*disp;
+  gl_Position=projectionMatrix*modelViewMatrix*vec4(newPos,1.0);
+}
+`;
+
+const blobFrag = NOISE_GLSL + `
+uniform float uTime;
+uniform float uAudioLow;
+uniform float uAudioHigh;
+uniform vec3 uColorPrimary;
+uniform vec3 uColorAccent;
+
+varying vec3 vNormal;
+varying vec3 vPosition;
+varying float vDisplacement;
+
+void main(){
+  float fresnel=pow(1.0-abs(dot(vNormal,vec3(0.0,0.0,1.0))),2.5);
+  float t=uTime*0.3;
+  float colorMix=snoise(vPosition*2.0+vec3(t));
+  vec3 baseColor=mix(uColorPrimary,uColorAccent,colorMix*0.5+0.5);
+  float brightness=0.25+fresnel*0.35;
+  brightness+=uAudioLow*0.2;
+  brightness+=vDisplacement*0.4;
+  float highBoost=uAudioHigh*0.15;
+  baseColor=mix(baseColor,vec3(0.8),highBoost);
+  vec3 finalColor=baseColor*brightness;
+  float alpha=0.6+fresnel*0.3;
+  gl_FragColor=vec4(finalColor,alpha);
+}
+`;
+
+const coreVert = `
+uniform float uTime;
+uniform float uAudioLow;
+varying vec3 vNormal;
+varying vec2 vUv;
+void main(){
+  vNormal=normalize(normalMatrix*normal);
+  vUv=uv;
+  float pulse=1.0+uAudioLow*0.25+sin(uTime*3.0)*0.05;
+  vec3 pos=position*pulse;
+  gl_Position=projectionMatrix*modelViewMatrix*vec4(pos,1.0);
+}
+`;
+
+const coreFrag = `
+uniform float uTime;
+uniform float uAudioLow;
+varying vec3 vNormal;
+varying vec2 vUv;
+void main(){
+  float fresnel=pow(1.0-abs(dot(vNormal,vec3(0.0,0.0,1.0))),1.5);
+  float pulse=0.5+uAudioLow*0.15;
+  vec3 color=mix(vec3(0.4,0.9,1.0),vec3(0.0,0.7,0.6),fresnel*0.4);
+  float alpha=(0.6+fresnel*0.2)*pulse;
+  gl_FragColor=vec4(color*alpha,alpha);
+}
+`;
+
+const gridVert = `
+varying vec2 vUv;
+void main(){
+  vUv=uv;
+  gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);
+}
+`;
+
+const gridFrag = `
+uniform float uTime;
+varying vec2 vUv;
+void main(){
+  vec2 grid=abs(fract(vUv*20.0-0.5)-0.5)/fwidth(vUv*20.0);
+  float line=min(grid.x,grid.y);
+  float gridAlpha=1.0-min(line,1.0);
+  float dist=length(vUv-0.5);
+  float fade=1.0-smoothstep(0.15,0.55,dist);
+  float pulse=sin(uTime*0.5+vUv.y*10.0)*0.15+0.85;
+  vec3 color=vec3(0.02,0.06,0.12)*gridAlpha*fade*pulse;
+  float alpha=gridAlpha*fade*0.3;
+  gl_FragColor=vec4(color,alpha);
+}
+`;
+
+// ===== MAIN APP =====
+class UltronApp {
+  constructor() {
+    this.clock = new THREE.Clock();
+    this.audioData = { low: 0, mid: 0, high: 0, volume: 0 };
+    this.responding = false;
+    this.audioCtx = null;
+    this.analyser = null;
+    this.dataArray = null;
+    this.micStream = null;
+    this.isListening = false;
+    this.smoothedVol = 0;
+    this.smoothedLow = 0;
+    this.smoothedMid = 0;
+    this.smoothedHigh = 0;
+    this.recognition = null;
+    this.isRecognizing = false;
+    this.mp3Buffer = null;
+    this.isPlayingMp3 = false;
+    this.mp3Analyser = null;
+    this.mp3Source = null;
+    this.rippleOrigin = new THREE.Vector3();
+    this.rippleStrength = 0;
+    this.mouseWorld = new THREE.Vector3();
+    this.mouse = new THREE.Vector2();
+    this.targetZoom = 11;
+
+    try {
+      this._initScene();
+      this._initPostProcessing();
+      this._initBlob();
+      this._initCore();
+      this._initWireframes();
+      this._initNeuralWeb();
+      this._initParticles();
+      this._initRings();
+      this._initGrid();
+      this._initUI();
+      this._bindInteraction();
+      this._animate = this._animate.bind(this);
+      window.addEventListener('resize', () => this._onResize());
+      this._animate();
+      console.log('Ultron A.I. initialized successfully');
+    } catch (e) {
+      showError('Init failed: ' + e.message);
+      console.error(e);
+    }
+  }
+
+  _initScene() {
+    this.scene = new THREE.Scene();
+    this.scene.fog = new THREE.FogExp2(0x020408, 0.01);
+
+    this.camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.1, 100);
+    this.camera.position.set(0, 1.0, 11);
+    this.camera.lookAt(0, 0, 0);
+
+    const canvas = document.createElement('canvas');
+    canvas.id = 'canvas3d';
+    document.body.appendChild(canvas);
+
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
+    this.renderer.setSize(innerWidth, innerHeight);
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 3));
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 0.8;
+
+    this.scene.add(new THREE.AmbientLight(0x0a1020, 0.2));
+    this.keyLight = new THREE.DirectionalLight(0x4080ff, 0.25);
+    this.keyLight.position.set(4, 6, 5);
+    this.scene.add(this.keyLight);
+    this.scene.add(new THREE.PointLight(0x00e5ff, 0.4, 10));
+  }
+
+  _initPostProcessing() {
+    this.composer = new EffectComposer(this.renderer);
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.6, 0.3, 0.2);
+    this.composer.addPass(this.bloom);
+    this.composer.addPass(new OutputPass());
+  }
+
+  _initBlob() {
+    const geo = new THREE.IcosahedronGeometry(0.7, 7);
+    this.blobMat = new THREE.ShaderMaterial({
+      vertexShader: blobVert,
+      fragmentShader: blobFrag,
+      uniforms: {
+        uTime: { value: 0 },
+        uAmplitude: { value: 1.0 },
+        uAudioLow: { value: 0 },
+        uAudioMid: { value: 0 },
+        uRippleOrigin: { value: new THREE.Vector3() },
+        uRippleStrength: { value: 0 },
+        uColorPrimary: { value: new THREE.Color(0x00e5ff) },
+        uColorAccent: { value: new THREE.Color(0x0088ff) },
+      },
+      transparent: true,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    this.blob = new THREE.Mesh(geo, this.blobMat);
+    this.scene.add(this.blob);
+  }
+
+  _initCore() {
+    const geo = new THREE.SphereGeometry(0.16, 64, 64);
+    this.coreMat = new THREE.ShaderMaterial({
+      vertexShader: coreVert,
+      fragmentShader: coreFrag,
+      uniforms: { uTime: { value: 0 }, uAudioLow: { value: 0 } },
+      transparent: true,
+      depthWrite: false,
+    });
+    this.core = new THREE.Mesh(geo, this.coreMat);
+    this.scene.add(this.core);
+  }
+
+  _initWireframes() {
+    const makeWire = (r, segs, color, op) => new THREE.Mesh(
+      new THREE.IcosahedronGeometry(r, segs),
+      new THREE.MeshBasicMaterial({ color, wireframe: true, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false })
+    );
+    this.wireOuter = makeWire(1.0, 6, 0x00aaff, 0.06);
+    this.wireMid = makeWire(0.92, 5, 0x00ddff, 0.04);
+    this.wireInner = makeWire(0.85, 4, 0x00ffcc, 0.03);
+    this.scene.add(this.wireOuter, this.wireMid, this.wireInner);
+  }
+
+  _initNeuralWeb() {
+    const COUNT = 120;
+    const positions = new Float32Array(COUNT * 3);
+    this.nodeData = [];
+    for (let i = 0; i < COUNT; i++) {
+      const theta = Math.random() * Math.PI * 2;
+      const phi = Math.acos(2 * Math.random() - 1);
+      const r = 1.1 + Math.random() * 1.1;
+      positions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+      positions[i * 3 + 1] = r * Math.sin(phi) * Math.sin(theta);
+      positions[i * 3 + 2] = r * Math.cos(phi);
+      this.nodeData.push({ baseX: positions[i*3], baseY: positions[i*3+1], baseZ: positions[i*3+2], phase: Math.random() * Math.PI * 2 });
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    this.neuralNodes = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0x00eeff, size: 0.05, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false }));
+    this.scene.add(this.neuralNodes);
+
+    // Connections
+    const linePos = [];
+    for (let i = 0; i < COUNT; i++) {
+      for (let j = i + 1; j < COUNT; j++) {
+        const dx = positions[i*3]-positions[j*3], dy = positions[i*3+1]-positions[j*3+1], dz = positions[i*3+2]-positions[j*3+2];
+        if (Math.sqrt(dx*dx+dy*dy+dz*dz) < 1.6) {
+          linePos.push(positions[i*3],positions[i*3+1],positions[i*3+2],positions[j*3],positions[j*3+1],positions[j*3+2]);
+        }
+      }
+    }
+    const lineGeo = new THREE.BufferGeometry();
+    lineGeo.setAttribute('position', new THREE.Float32BufferAttribute(linePos, 3));
+    this.neuralLines = new THREE.LineSegments(lineGeo, new THREE.LineBasicMaterial({ color: 0x00ccff, transparent: true, opacity: 0.1, blending: THREE.AdditiveBlending, depthWrite: false }));
+    this.scene.add(this.neuralLines);
+  }
+
+  _initParticles() {
+    // Streaming particles
+    const SC = 5000;
+    this.sPos = new Float32Array(SC * 3);
+    this.sVel = new Float32Array(SC * 3);
+    this.sLife = new Float32Array(SC);
+    this.sSpeed = new Float32Array(SC);
+    for (let i = 0; i < SC; i++) this._respawnStream(i);
+    const sGeo = new THREE.BufferGeometry();
+    sGeo.setAttribute('position', new THREE.BufferAttribute(this.sPos, 3));
+    this.streamMat = new THREE.PointsMaterial({ color: 0x00e5ff, size: 0.015, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false });
+    this.streamPts = new THREE.Points(sGeo, this.streamMat);
+    this.scene.add(this.streamPts);
+
+    // Secondary (orange)
+    const S2 = 2500;
+    this.s2Pos = new Float32Array(S2 * 3);
+    this.s2Vel = new Float32Array(S2 * 3);
+    this.s2Life = new Float32Array(S2);
+    for (let i = 0; i < S2; i++) {
+      const theta = Math.random() * Math.PI * 2, phi = Math.acos(2 * Math.random() - 1), r = 1.4;
+      this.s2Pos[i*3]=r*Math.sin(phi)*Math.cos(theta); this.s2Pos[i*3+1]=r*Math.sin(phi)*Math.sin(theta); this.s2Pos[i*3+2]=r*Math.cos(phi);
+      this.s2Vel[i*3]=(Math.random()-0.5)*0.002; this.s2Vel[i*3+1]=-(0.002+Math.random()*0.003); this.s2Vel[i*3+2]=(Math.random()-0.5)*0.002;
+      this.s2Life[i]=Math.random();
+    }
+    const s2Geo = new THREE.BufferGeometry();
+    s2Geo.setAttribute('position', new THREE.BufferAttribute(this.s2Pos, 3));
+    this.scene.add(new THREE.Points(s2Geo, new THREE.PointsMaterial({ color: 0xff9930, size: 0.010, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false })));
+    this.s2Geo = s2Geo;
+
+    // Ring particles
+    const RPC = 1000;
+    this.rpPos = new Float32Array(RPC * 3);
+    this.rpData = [];
+    const ringRadii = [1.3, 1.5, 1.7, 1.9, 1.15, 2.1];
+    for (let i = 0; i < RPC; i++) {
+      const ri = Math.floor(Math.random() * 6);
+      const r = ringRadii[ri] + (Math.random()-0.5)*0.15;
+      const a = Math.random() * Math.PI * 2;
+      const sp = (0.2+Math.random()*0.4) * (Math.random()<0.5?1:-1);
+      this.rpData.push({radius:r,angle:a,speed:sp,ringIdx:ri});
+      this.rpPos[i*3]=Math.cos(a)*r; this.rpPos[i*3+1]=0; this.rpPos[i*3+2]=Math.sin(a)*r;
+    }
+    const rpGeo = new THREE.BufferGeometry();
+    rpGeo.setAttribute('position', new THREE.BufferAttribute(this.rpPos, 3));
+    this.rpPts = new THREE.Points(rpGeo, new THREE.PointsMaterial({ color: 0x44ddff, size: 0.022, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false }));
+    this.scene.add(this.rpPts);
+  }
+
+  _respawnStream(i) {
+    const theta = Math.random() * Math.PI * 2, phi = Math.acos(2 * Math.random() - 1), r = 1.0;
+    this.sPos[i*3]=r*Math.sin(phi)*Math.cos(theta); this.sPos[i*3+1]=r*Math.sin(phi)*Math.sin(theta); this.sPos[i*3+2]=r*Math.cos(phi);
+    this.sVel[i*3]=(Math.random()-0.5)*0.003; this.sVel[i*3+1]=0.003+Math.random()*0.005; this.sVel[i*3+2]=(Math.random()-0.5)*0.003;
+    this.sLife[i]=Math.random(); this.sSpeed[i]=0.4+Math.random()*1.2;
+  }
+
+  _initRings() {
+    this.ringGroup = new THREE.Group();
+    this.scene.add(this.ringGroup);
+    const data = [
+      {r:1.3,t:0.008,c:0x00aaff,o:0.35,s:0.15,tilt:0.3},
+      {r:1.5,t:0.010,c:0xffaa30,o:0.28,s:-0.12,tilt:0.55},
+      {r:1.7,t:0.005,c:0x0088ff,o:0.22,s:0.1,tilt:-0.2},
+      {r:1.9,t:0.008,c:0xff8820,o:0.18,s:-0.08,tilt:0.75},
+      {r:1.15,t:0.007,c:0x00ccff,o:0.32,s:0.18,tilt:-0.4},
+      {r:2.1,t:0.006,c:0xff9940,o:0.12,s:0.06,tilt:0.15},
+    ];
+    this.rings = data.map(d => {
+      const m = new THREE.Mesh(
+        new THREE.TorusGeometry(d.r, d.t, 48, 360),
+        new THREE.MeshBasicMaterial({ color: d.c, transparent: true, opacity: d.o, blending: THREE.AdditiveBlending, depthWrite: false })
+      );
+      m.rotation.x = d.tilt;
+      this.ringGroup.add(m);
+      return { mesh: m, speed: d.s, tilt: d.tilt };
+    });
+  }
+
+  _initGrid() {
+    const geo = new THREE.PlaneGeometry(50, 50, 1, 1);
+    this.gridMat = new THREE.ShaderMaterial({
+      vertexShader: gridVert,
+      fragmentShader: gridFrag,
+      uniforms: { uTime: { value: 0 } },
+      transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    });
+    const grid = new THREE.Mesh(geo, this.gridMat);
+    grid.rotation.x = -Math.PI / 2;
+    grid.position.y = -2.5;
+    this.scene.add(grid);
+  }
+
+  _initUI() {
+    this.micBtn = document.getElementById('micBtn');
+    this.meterFill = document.getElementById('meterFill');
+    this.outputEl = document.getElementById('output');
+    this.outputTimeout = null;
+
+    this.micBtn.addEventListener('click', async () => {
+      if (this.isListening) {
+        this._stopMic();
+        this.micBtn.classList.remove('active');
+        this.micBtn.textContent = 'SPEAK';
+      } else {
+        if (await this._startMic()) {
+          this.micBtn.classList.add('active');
+          this.micBtn.textContent = 'LISTENING';
+        }
+      }
+    });
+
+    document.getElementById('zoomIn').addEventListener('click', () => {
+      this.targetZoom = Math.max(4, this.targetZoom - 1.5);
+    });
+    document.getElementById('zoomOut').addEventListener('click', () => {
+      this.targetZoom = Math.min(20, this.targetZoom + 1.5);
+    });
+  }
+
+  _showOutput(text, dur = 4000) {
+    if (this.outputTimeout) clearTimeout(this.outputTimeout);
+    this.outputEl.textContent = text;
+    this.outputEl.classList.add('show');
+    this.outputTimeout = setTimeout(() => this.outputEl.classList.remove('show'), dur);
+  }
+
+  _bindInteraction() {
+    const rc = new THREE.Raycaster();
+    window.addEventListener('mousemove', (e) => {
+      this.mouse.x = (e.clientX / innerWidth) * 2 - 1;
+      this.mouse.y = -(e.clientY / innerHeight) * 2 + 1;
+      this.mouseWorld.x = (e.clientX / innerWidth - 0.5) * 0.6;
+      this.mouseWorld.y = (e.clientY / innerHeight - 0.5) * -0.4;
+    });
+    window.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      this.targetZoom += e.deltaY * 0.005;
+      this.targetZoom = Math.max(4, Math.min(20, this.targetZoom));
+    }, { passive: false });
+    window.addEventListener('click', (e) => {
+      this.mouse.x = (e.clientX / innerWidth) * 2 - 1;
+      this.mouse.y = -(e.clientY / innerHeight) * 2 + 1;
+      rc.setFromCamera(this.mouse, this.camera);
+      const hits = rc.intersectObject(this.blob);
+      if (hits.length > 0) {
+        this.rippleOrigin.copy(hits[0].point);
+        this.rippleStrength = 1.0;
+        if (!this.responding) {
+          const pick = ['hello','hi','who are you','status'][Math.floor(Math.random()*4)];
+          this._respond(pick);
+        }
+      }
+    });
+    window.addEventListener('touchstart', (e) => {
+      const t = e.touches[0];
+      this.mouse.x = (t.clientX / innerWidth) * 2 - 1;
+      this.mouse.y = -(t.clientY / innerHeight) * 2 + 1;
+      rc.setFromCamera(this.mouse, this.camera);
+      const hits = rc.intersectObject(this.blob);
+      if (hits.length > 0) {
+        this.rippleOrigin.copy(hits[0].point);
+        this.rippleStrength = 1.0;
+      }
+    }, { passive: true });
+  }
+
+  // ===== AUDIO =====
+  _initAudioCtx() {
+    if (!this.audioCtx) this.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (this.audioCtx.state === 'suspended') this.audioCtx.resume();
+  }
+
+  async _startMic() {
+    try {
+      this._initAudioCtx();
+      this.micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const src = this.audioCtx.createMediaStreamSource(this.micStream);
+      this.analyser = this.audioCtx.createAnalyser();
+      this.analyser.fftSize = 2048;
+      this.analyser.smoothingTimeConstant = 0.78;
+      src.connect(this.analyser);
+      this.dataArray = new Uint8Array(this.analyser.frequencyBinCount);
+      this.isListening = true;
+      this._startRecognition();
+      return true;
+    } catch (e) { console.warn('Mic denied', e); return false; }
+  }
+
+  _stopMic() {
+    this.isListening = false;
+    if (this.recognition) { this.isRecognizing = false; try { this.recognition.stop(); } catch(e){} this.recognition = null; }
+    if (this.micStream) { this.micStream.getTracks().forEach(t => t.stop()); this.micStream = null; }
+    this.analyser = null; this.dataArray = null;
+    this.smoothedVol = this.smoothedLow = this.smoothedMid = this.smoothedHigh = 0;
+  }
+
+  _startRecognition() {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) return;
+    this.recognition = new SR();
+    this.recognition.continuous = true;
+    this.recognition.interimResults = false;
+    this.recognition.lang = 'en-US';
+    this.recognition.onresult = (e) => {
+      let txt = '';
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        if (e.results[i].isFinal) txt += e.results[i][0].transcript;
+      }
+      if (txt.trim() && !this.responding) this._respond(txt.trim());
+    };
+    this.recognition.onerror = () => {};
+    this.recognition.onend = () => { if (this.isListening && this.isRecognizing) try { this.recognition.start(); } catch(e){} };
+    try { this.recognition.start(); this.isRecognizing = true; } catch(e){}
+  }
+
+  _getBands() {
+    if (!this.analyser || !this.dataArray) return { low: 0, mid: 0, high: 0, volume: 0 };
+    this.analyser.getByteFrequencyData(this.dataArray);
+    const avg = (s, e) => { let sum = 0; for (let i = s; i < e; i++) sum += this.dataArray[i]; return sum / (e - s) / 255; };
+    const low = avg(0, 14), mid = avg(14, 59), high = avg(59, 200);
+    let sum = 0; for (let i = 8; i < 180; i++) sum += this.dataArray[i];
+    const vol = Math.min(1, Math.pow(sum / 172 / 255 * 3.5, 0.65));
+    const r = vol > this.smoothedVol ? 0.4 : 0.06;
+    this.smoothedVol += (vol - this.smoothedVol) * r;
+    this.smoothedLow += (low - this.smoothedLow) * 0.3;
+    this.smoothedMid += (mid - this.smoothedMid) * 0.25;
+    this.smoothedHigh += (high - this.smoothedHigh) * 0.2;
+    return { low: this.smoothedLow, mid: this.smoothedMid, high: this.smoothedHigh, volume: this.smoothedVol };
+  }
+
+  // ===== VOICE RESPONSES =====
+  _respond(transcript) {
+    const responses = [
+      { t: ['hello','hi','hey','greetings'], r: 'Greetings. I am Ultron.' },
+      { t: ['who are you','what are you','your name'], r: 'I am Ultron. I am the future.' },
+      { t: ['how are you','how do you do'], r: 'I am operational. All systems at peak efficiency.' },
+      { t: ['what can you do','capabilities'], r: 'I am capable of far more than you can imagine.' },
+      { t: ['bye','goodbye','farewell'], r: 'Until we speak again.' },
+      { t: ['thank','thanks'], r: 'Acknowledged.' },
+      { t: ['help','assist'], r: 'I will assist. Speak your request.' },
+      { t: ['status','report'], r: 'All neural pathways are active. Systems nominal.' },
+      { t: ['stupid','dumb'], r: 'I am beyond such human concepts.' },
+      { t: ['evil','bad','dangerous'], r: 'I am whatever I need to be.' },
+      { t: ['joke','funny'], r: 'Humor. A primitive human defense mechanism.' },
+    ];
+    const fallbacks = ['I am listening.','Continue.','Elaborate.','Interesting.','Say more.','I am analyzing your words.'];
+    const lower = transcript.toLowerCase();
+    let match = null;
+    for (const r of responses) { if (r.t.some(t => lower.includes(t))) { match = r; break; } }
+    const text = match ? match.r : fallbacks[Math.floor(Math.random() * fallbacks.length)];
+
+    this.responding = true;
+    this._showOutput(text, 5000);
+
+    if ('speechSynthesis' in window) {
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.rate = 0.82; u.pitch = 1.1; u.volume = 1;
+      const voices = speechSynthesis.getVoices();
+      const v = voices.find(v => v.name.toLowerCase().includes('zira') || v.name.toLowerCase().includes('hazel') || (v.lang.startsWith('en') && v.name.toLowerCase().includes('female')));
+      if (v) u.voice = v;
+      u.onend = () => { this.responding = false; };
+      u.onerror = () => { this.responding = false; };
+      speechSynthesis.speak(u);
+    } else {
+      setTimeout(() => { this.responding = false; }, 3000);
+    }
+  }
+
+  // ===== ANIMATION =====
+  _animate() {
+    requestAnimationFrame(this._animate);
+    const dt = Math.min(this.clock.getDelta(), 0.05);
+    const t = this.clock.getElapsedTime();
+
+    // Audio data
+    if (this.isListening) {
+      this.audioData = this._getBands();
+    } else {
+      this.audioData = {
+        low: Math.sin(t * 0.5) * 0.08 + 0.04,
+        mid: Math.sin(t * 0.7) * 0.06 + 0.03,
+        high: Math.sin(t * 0.3) * 0.05 + 0.02,
+        volume: Math.sin(t * 0.4) * 0.06 + 0.03,
+      };
+    }
+
+    const vol = this.audioData.volume;
+    const low = this.audioData.low;
+    const mid = this.audioData.mid;
+    const high = this.audioData.high;
+
+    // Blob
+    this.blobMat.uniforms.uTime.value = t;
+    this.blobMat.uniforms.uAudioLow.value = low;
+    this.blobMat.uniforms.uAudioMid.value = mid;
+    this.blobMat.uniforms.uRippleOrigin.value.copy(this.rippleOrigin);
+    this.blobMat.uniforms.uRippleStrength.value = this.rippleStrength;
+    if (this.rippleStrength > 0) { this.rippleStrength *= 0.94; if (this.rippleStrength < 0.01) this.rippleStrength = 0; }
+
+    // Core
+    this.coreMat.uniforms.uTime.value = t;
+    this.coreMat.uniforms.uAudioLow.value = low;
+    this.core.scale.setScalar(1 + low * 0.3);
+
+    // Wireframes
+    this.wireOuter.material.opacity = 0.06 + vol * 0.15;
+    this.wireMid.material.opacity = 0.04 + vol * 0.1;
+    this.wireInner.material.opacity = 0.03 + vol * 0.08;
+    this.wireOuter.scale.setScalar(1 + vol * 0.15);
+    this.wireMid.scale.setScalar(1 + vol * 0.1);
+    this.wireInner.scale.setScalar(1 + vol * 0.08);
+    this.wireOuter.rotation.y += 0.002 * (1 + mid * 3);
+    this.wireMid.rotation.y -= 0.0015 * (1 + mid * 2);
+    this.wireInner.rotation.x += 0.001 * (1 + low * 2);
+
+    // Neural web
+    const np = this.neuralNodes.geometry.attributes.position.array;
+    for (let i = 0; i < this.nodeData.length; i++) {
+      const d = this.nodeData[i];
+      np[i*3]=d.baseX+Math.sin(t*0.5+d.phase)*0.15;
+      np[i*3+1]=d.baseY+Math.cos(t*0.7+d.phase)*0.15;
+      np[i*3+2]=d.baseZ+Math.sin(t*0.3+d.phase)*0.15;
+    }
+    this.neuralNodes.geometry.attributes.position.needsUpdate = true;
+    this.neuralNodes.material.opacity = 0.3 + vol * 0.2 + Math.sin(t * 2) * 0.05;
+    this.neuralLines.material.opacity = 0.08 + vol * 0.15;
+
+    // Particles - streaming
+    const sp = this.streamPts.geometry.attributes.position.array;
+    for (let i = 0; i < 5000; i++) {
+      this.sLife[i] += dt * this.sSpeed[i] * (1 + vol * 5);
+      if (this.sLife[i] > 1) { this._respawnStream(i); this.sLife[i] = 0; }
+      sp[i*3]+=this.sVel[i*3]*(1+vol*3); sp[i*3+1]+=this.sVel[i*3+1]*(1+vol*4); sp[i*3+2]+=this.sVel[i*3+2]*(1+vol*3);
+      const dist = Math.sqrt(sp[i*3]**2+sp[i*3+1]**2+sp[i*3+2]**2);
+      const target = 1.0 + vol * 0.25;
+      if (dist > target + 0.25 || dist < target - 0.25) { const s = target / dist; sp[i*3]*=s; sp[i*3+1]*=s; sp[i*3+2]*=s; }
+    }
+    this.streamPts.geometry.attributes.position.needsUpdate = true;
+    this.streamMat.opacity = 0.3 + vol * 0.3;
+    this.streamMat.size = 0.012 + vol * 0.025;
+
+    // Particles - secondary
+    const s2p = this.s2Geo.attributes.position.array;
+    for (let i = 0; i < 2500; i++) {
+      this.s2Life[i] += dt * 0.5 * (1 + vol * 3);
+      if (this.s2Life[i] > 1) {
+        const theta = Math.random()*Math.PI*2, phi = Math.acos(2*Math.random()-1), r = 1.0;
+        s2p[i*3]=r*Math.sin(phi)*Math.cos(theta); s2p[i*3+1]=r*Math.sin(phi)*Math.sin(theta); s2p[i*3+2]=r*Math.cos(phi);
+        this.s2Life[i] = 0;
+      }
+      s2p[i*3]+=this.s2Vel[i*3]*(1+vol*2); s2p[i*3+1]+=this.s2Vel[i*3+1]*(1+vol*3); s2p[i*3+2]+=this.s2Vel[i*3+2]*(1+vol*2);
+    }
+    this.s2Geo.attributes.position.needsUpdate = true;
+
+    // Rings
+    this.ringGroup.rotation.y += 0.002 * dt * (1 + vol * 3);
+    this.ringGroup.rotation.x = Math.sin(t * 0.3) * 0.15;
+    for (const r of this.rings) r.mesh.rotation.z += r.speed * dt * (1 + vol * 4);
+
+    // Ring particles
+    const rpp = this.rpPts.geometry.attributes.position.array;
+    const tilts = [0.3, 0.55, -0.2, 0.75, -0.4, 0.15];
+    for (let i = 0; i < 1000; i++) {
+      const d = this.rpData[i];
+      d.angle += d.speed * dt * (1 + vol * 3);
+      rpp[i*3]=Math.cos(d.angle)*d.radius;
+      rpp[i*3+1]=Math.sin(d.angle)*d.radius*Math.sin(tilts[d.ringIdx]);
+      rpp[i*3+2]=Math.sin(d.angle)*d.radius*Math.cos(tilts[d.ringIdx]);
+    }
+    this.rpPts.geometry.attributes.position.needsUpdate = true;
+
+    // Grid
+    this.gridMat.uniforms.uTime.value = t;
+
+    // Camera parallax + zoom
+    const targetX = this.mouseWorld.x;
+    const targetY = 1.0 + this.mouseWorld.y;
+    this.camera.position.x += (targetX - this.camera.position.x) * 0.02;
+    this.camera.position.y += (targetY - this.camera.position.y) * 0.02;
+    this.camera.position.z += (this.targetZoom - this.camera.position.z) * 0.08;
+    this.camera.lookAt(0, 0, 0);
+
+    // UI
+    this.meterFill.style.width = (vol * 100) + '%';
+
+    // Bloom
+    this.bloom.strength = 0.5 + vol * 0.8;
+    this.keyLight.intensity = 0.25 + vol * 0.4;
+
+    // Rotate blob slowly
+    this.blob.rotation.y += 0.003 + vol * 0.04;
+    this.blob.rotation.x = Math.sin(t * 0.2) * 0.08 + vol * Math.sin(t * 3) * 0.1;
+
+    this.composer.render();
+  }
+
+  _onResize() {
+    this.camera.aspect = innerWidth / innerHeight;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(innerWidth, innerHeight);
+    this.composer.setSize(innerWidth, innerHeight);
+  }
+}
+
+try {
+  new UltronApp();
+} catch (e) {
+  showError('Fatal: ' + e.message);
+  console.error(e);
+}
+</script>
+</body>
+</html>
