@@ -4,7 +4,9 @@ A 3D interactive neural network holographic interface inspired by the Ultron A.I
 
 ## Demo
 
-Open `index.html` in a modern browser (Chrome/Edge recommended) to see the interface in action.
+**[Click here to view live demo](https://londhepratik2008-maker.github.io/ultron-blob/index.html)**
+
+Or open `index.html` locally in a modern browser (Chrome/Edge recommended).
 
 ## Features
 
